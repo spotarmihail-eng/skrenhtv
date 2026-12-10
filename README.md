@@ -1,12 +1,10 @@
-# Сайт Мистера Скринча
+# Мистер Скринч — канал
 
-Адаптивная персональная страница на HTML и CSS в тёмной неоновой стилистике.
+Персональная страница в стиле видеоканала: тёмная тема, синий неон, баннер, блок канала, вкладки, карточки будущих видео, трансляции и плейлисты.
 
-## Публикация через GitHub Pages
-1. Открой Settings → Pages.
-2. В Build and deployment выбери Deploy from a branch.
-3. Выбери ветку main и папку /(root), затем Save.
+## GitHub Pages
+Открой Settings → Pages → Deploy from a branch → main → /(root) → Save.
 
 ## Настройка
-В index.html замени ссылки Twitch, YouTube, GitHub и Telegram на свои.
-Фоновая иллюстрация: assets/banner.svg. Аватар: assets/avatar.svg.
+В index.html поменяй ссылки YouTube/Twitch на свои настоящие страницы и замени демонстрационные карточки на реальные ролики, когда они появятся.
+Баннер и аватар используют изображение assets/channel-art.svg.
