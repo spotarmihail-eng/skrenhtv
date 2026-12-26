@@ -19,10 +19,15 @@ if len(decoded) != expected_size:
     )
 
 text = decoded.decode("utf-8")
-# Repair the one damaged token in the text-transported compressed payload.
 text = text.replace(
     '"interaction_\nn_only": True,\n',
     '"interaction_xp_only": True,\n'
 )
+lines = text.splitlines()
+for index, line in enumerate(lines):
+    if "Уровень растёт только от автономных встреч жителей" in line:
+        lines[index] = '            ("Уровень растёт только от автономных встреч жителей", "interaction_xp_only", True, "Чат, донаты и действия Создателя не дают этот опыт."),'
+text = "\n".join(lines) + "\n"
+
 source.write_text(text, encoding="utf-8", newline="\n")
 print(f"Restored {source} ({len(text.encode('utf-8'))} bytes)")
