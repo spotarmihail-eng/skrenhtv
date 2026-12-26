@@ -41,6 +41,10 @@ jobs:
           test -f build/source/DarkStream_Reborn/export_presets.cfg
           echo "Source archive reconstructed and verified."
 
+      - name: Apply Godot 4.3 explicit-type fixes
+        shell: bash
+        run: python3 tools/fix_gdscript_types.py
+
       - name: Validate source structure
         shell: bash
         run: |
