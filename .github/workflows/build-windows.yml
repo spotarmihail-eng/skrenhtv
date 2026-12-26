@@ -47,8 +47,7 @@ jobs:
 
       - name: Validate source structure
         shell: bash
-        run: |
-          python3 build/source/DarkStream_Reborn/tools/validate_source.py
+        run: python3 build/source/DarkStream_Reborn/tools/validate_source.py
 
       - name: Import project and check GDScript
         shell: bash
@@ -93,23 +92,34 @@ jobs:
           print(f"Download ZIP verified: {out.stat().st_size} bytes")
           PY
 
-      - name: Install screenshot utility
+      - name: Install screenshot utilities
         continue-on-error: true
-        run: sudo apt-get update && sudo apt-get install -y imagemagick
+        run: sudo apt-get update && sudo apt-get install -y imagemagick xvfb
 
-      - name: Capture preview screenshot (best effort)
+      - name: Capture and validate preview screenshot
         continue-on-error: true
         shell: bash
         run: |
-          set +e
+          set -euo pipefail
           mkdir -p dist
-          godot --path build/source/DarkStream_Reborn --resolution 1280x720 &
-          GAME_PID=$!
-          sleep 12
-          import -window root dist/DarkStream_preview.png
-          kill "$GAME_PID" 2>/dev/null
-          wait "$GAME_PID" 2>/dev/null
-          test -s dist/DarkStream_preview.png
+          xvfb-run -a -s "-screen 0 1280x720x24" bash -lc '
+            set -euo pipefail
+            export LIBGL_ALWAYS_SOFTWARE=1
+            godot --path build/source/DarkStream_Reborn --rendering-method gl_compatibility --resolution 1280x720 --windowed &
+            GAME_PID=$!
+            cleanup() { kill "$GAME_PID" 2>/dev/null || true; wait "$GAME_PID" 2>/dev/null || true; }
+            trap cleanup EXIT
+            sleep 12
+            import -display "$DISPLAY" -window root dist/DarkStream_preview.png
+            identify -format "Screenshot: %wx%h, %[colorspace], %[mean] mean\n" dist/DarkStream_preview.png
+            COLORS=$(identify -format "%k" dist/DarkStream_preview.png)
+            SIZE=$(stat -c%s dist/DarkStream_preview.png)
+            if [ "$COLORS" -lt 4 ] || [ "$SIZE" -lt 2048 ]; then
+              echo "Captured frame is blank or too small; omitting screenshot."
+              rm -f dist/DarkStream_preview.png
+              exit 1
+            fi
+          '
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -132,11 +142,12 @@ jobs:
           body: |
             Автоматическая Windows-сборка DarkStream Reborn.
             Скачайте DarkStream_Reborn.exe или ZIP с EXE и документацией.
-            Скриншот предпросмотра прикладывается, если графический запуск CI прошёл успешно.
+            Скриншот предпросмотра прикладывается только если графический запуск создал непустой кадр.
             Это ранний игровой прототип: успешный экспорт не означает полного тестирования на пользовательском Windows-компьютере.
           prerelease: true
           make_latest: false
           overwrite_files: true
+          fail_on_unmatched_files: false
           files: |
             dist/DarkStream_Reborn.exe
             dist/DarkStream_Reborn_Windows.zip
