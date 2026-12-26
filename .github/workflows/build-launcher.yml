@@ -46,6 +46,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path release | Out-Null
           Copy-Item dist/DarkStreamLauncher.exe release/DarkStreamLauncher.exe
           Copy-Item launcher/README_RU.md release/README_LAUNCHER_RU.md
+          Copy-Item launcher/darkstream_launcher.py release/DarkStreamLauncher_Source.py
           Compress-Archive -Path release/DarkStreamLauncher.exe,release/README_LAUNCHER_RU.md -DestinationPath release/DarkStreamLauncher_Windows.zip -Force
 
       - name: Upload workflow artifacts
@@ -56,6 +57,7 @@ jobs:
             release/DarkStreamLauncher.exe
             release/DarkStreamLauncher_Windows.zip
             release/README_LAUNCHER_RU.md
+            release/DarkStreamLauncher_Source.py
           if-no-files-found: error
           retention-days: 30
 
