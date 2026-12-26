@@ -24,11 +24,9 @@ lines = []
 for line in text.splitlines():
     if "Уровень растёт только от автономных встреч жителей" in line:
         lines.append('            ("Уровень растёт только от автономных встреч жителей", "interaction_xp_only", True, "Чат, донаты и действия Создателя не дают этот опыт."),')
-    elif line.lstrip().startswith('n_only", True, "Чат, донаты и действия Создателя'):
-        continue
     elif 'self._check(left, "Опыт за встречи и взаимодействия жителей"' in line:
         lines.append('        self._check(left, "Опыт за встречи и взаимодействия жителей", "interaction_xp_only", True)')
-    elif line.lstrip().startswith('xp_only", True)'):
+    elif line.lstrip().startswith(('n_only", True', 'xp_only", True')):
         continue
     else:
         lines.append(line)
