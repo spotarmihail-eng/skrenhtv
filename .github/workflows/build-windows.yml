@@ -2,16 +2,20 @@ name: Build Windows EXE
 
 on:
   push:
-    branches: [main]
+    branches: [main, launcher-control-center]
     paths:
       - 'source-archive/**'
       - '.github/workflows/build-windows.yml'
       - 'tools/**'
+      - 'game-update/**'
       - 'README.md'
   workflow_dispatch:
 
 permissions:
   contents: write
+
+env:
+  GAME_VERSION: "1.1.0"
 
 jobs:
   windows-export:
@@ -42,6 +46,16 @@ jobs:
       - name: Apply explicit Godot 4.3 GDScript type fixes
         run: python3 tools/fix_gdscript_types.py DarkStream_Reborn/scripts/main.gd
 
+      - name: Apply DarkStream 1.1 world update
+        if: github.ref_name == 'launcher-control-center'
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 --decode game-update/DarkStream_Game_Update.patch.gz.b64 > /tmp/DarkStream_Game_Update.patch.gz
+          gzip --test /tmp/DarkStream_Game_Update.patch.gz
+          gzip -dc /tmp/DarkStream_Game_Update.patch.gz | patch --directory=DarkStream_Reborn --strip=1 --batch
+          python3 DarkStream_Reborn/tools/validate_source.py
+
       - name: Import project and reject script errors
         shell: bash
         run: |
@@ -70,6 +84,29 @@ jobs:
           test "$(stat -c%s DarkStream_Reborn/build/DarkStream_Reborn.exe)" -gt 1000000
           cp DarkStream_Reborn/build/DarkStream_Reborn.exe release/DarkStream_Reborn.exe
           ls -lh release/DarkStream_Reborn.exe
+
+      - name: Create launcher update package
+        if: github.ref_name == 'launcher-control-center'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release
+          zip -9 DarkStream_Game_Update.zip DarkStream_Reborn.exe
+          ARCHIVE_SHA=$(sha256sum DarkStream_Game_Update.zip | awk '{print $1}')
+          python3 - <<PY
+          import json
+          from pathlib import Path
+          manifest = {
+              "version": "${{ env.GAME_VERSION }}",
+              "tag": "darkstream-game-build-${{ github.run_number }}",
+              "archive": "DarkStream_Game_Update.zip",
+              "archive_sha256": "${ARCHIVE_SHA}",
+              "executable": "DarkStream_Reborn.exe",
+              "preserves_godot_user_data": True
+          }
+          Path("DarkStream_Update.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+          PY
+          cd ..
 
       - name: Install screenshot utilities
         continue-on-error: true
@@ -155,10 +192,13 @@ jobs:
             release/DarkStream_Reborn_Windows.zip
             release/DarkStream_Reborn_Source.zip
             release/DarkStream_preview.png
+            release/DarkStream_Game_Update.zip
+            release/DarkStream_Update.json
           if-no-files-found: warn
           retention-days: 30
 
       - name: Publish latest Windows release
+        if: github.ref_name == 'main'
         uses: softprops/action-gh-release@v2
         continue-on-error: true
         with:
@@ -172,6 +212,28 @@ jobs:
             release/DarkStream_Reborn.exe
             release/DarkStream_Reborn_Windows.zip
             release/DarkStream_Reborn_Source.zip
+            release/DarkStream_preview.png
+          draft: false
+          prerelease: false
+          make_latest: true
+          fail_on_unmatched_files: false
+
+      - name: Publish DarkStream game update
+        if: github.ref_name == 'launcher-control-center'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: darkstream-game-build-${{ github.run_number }}
+          name: DarkStream Reborn — Game Update v${{ env.GAME_VERSION }} (build #${{ github.run_number }})
+          body: |
+            Игровое обновление DarkStream Reborn.
+            Лаунчер может автоматически загрузить этот архив, проверить SHA-256 и безопасно заменить файлы игры.
+            Сохранения Godot хранятся отдельно и не входят в пакет обновления.
+          files: |
+            release/DarkStream_Reborn.exe
+            release/DarkStream_Reborn_Windows.zip
+            release/DarkStream_Reborn_Source.zip
+            release/DarkStream_Game_Update.zip
+            release/DarkStream_Update.json
             release/DarkStream_preview.png
           draft: false
           prerelease: false
