@@ -1,2 +1,0 @@
-DarkStream Launcher v0.1.0
-Build triggered on launcher-control-center after decompressor update.
