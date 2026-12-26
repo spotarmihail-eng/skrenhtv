@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "description": "DarkStream Launcher profile export. The game must explicitly read this file before settings affect gameplay.",
+  "creator": "skrenhtv",
+  "twitch": {
+    "channel": "skrenhtv",
+    "chat_read_only": true,
+    "show_viewer_messages": true,
+    "viewer_controls_world": false,
+    "donater_threshold_rub": 10,
+    "vip_donater_threshold_rub": 1000,
+    "roles": ["chatter", "donater", "vip_donater", "chat_vip", "moderator", "creator"]
+  },
+  "controls": {
+    "camera_cycle": "F5",
+    "free_camera": "F",
+    "chat": "T",
+    "interact": "E"
+  },
+  "simulation": {
+    "npc_autonomy": true,
+    "interaction_only_xp": true,
+    "global_dungeon_progress": true,
+    "boss_unlocks_next_floor": true,
+    "main_floor_count": 30,
+    "secret_floors": true,
+    "generations": true,
+    "inherit_nickname": true,
+    "inherit_appearance": true,
+    "inherit_family_crest": true,
+    "inherit_one_memento": true,
+    "social_relationships": true,
+    "professions": true,
+    "economy": true,
+    "four_seasons": true,
+    "seasonal_events": true,
+    "new_year_event": false
+  },
+  "saving": {
+    "autosave": true,
+    "autosave_interval_seconds": 45,
+    "preserve_progress_on_update": true
+  },
+  "audio": {
+    "music": 70,
+    "ambience": 70,
+    "voices": 75,
+    "ui": 70
+  }
+}
