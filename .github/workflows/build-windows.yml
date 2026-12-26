@@ -35,6 +35,7 @@ jobs:
               source-archive/DarkStream_Reborn_Source.tar.xz.b64.04 \
               source-archive/DarkStream_Reborn_Source.tar.xz.b64.05 \
             | base64 --decode > /tmp/DarkStream_Reborn_Source.tar.xz
+          xz --test /tmp/DarkStream_Reborn_Source.tar.xz
           tar -xJf /tmp/DarkStream_Reborn_Source.tar.xz -C .
 
       - name: Import and parse project
@@ -45,29 +46,97 @@ jobs:
 
       - name: Export Windows executable
         run: |
-          mkdir -p DarkStream_Reborn/build
+          mkdir -p DarkStream_Reborn/build release
           godot --headless --path DarkStream_Reborn --export-release "Windows Desktop" build/DarkStream_Reborn.exe
           test -s DarkStream_Reborn/build/DarkStream_Reborn.exe
           test "$(stat -c%s DarkStream_Reborn/build/DarkStream_Reborn.exe)" -gt 1000000
-          ls -lh DarkStream_Reborn/build/DarkStream_Reborn.exe
+          cp DarkStream_Reborn/build/DarkStream_Reborn.exe release/DarkStream_Reborn.exe
+          ls -lh release/DarkStream_Reborn.exe
+
+      - name: Install screenshot utilities
+        continue-on-error: true
+        run: sudo apt-get update && sudo apt-get install -y xvfb imagemagick
+
+      - name: Capture actual game viewport
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p DarkStream_Reborn/tools release
+          cat > DarkStream_Reborn/tools/capture_preview.gd <<'GD'
+          extends SceneTree
+
+          func _initialize() -> void:
+              call_deferred("_capture_scene")
+
+          func _capture_scene() -> void:
+              var packed_scene := load("res://scenes/main.tscn") as PackedScene
+              if packed_scene == null:
+                  push_error("Cannot load res://scenes/main.tscn")
+                  quit(2)
+                  return
+
+              var scene_instance := packed_scene.instantiate()
+              root.add_child(scene_instance)
+              await process_frame
+              await process_frame
+              await create_timer(8.0).timeout
+              await process_frame
+
+              var viewport_image: Image = root.get_texture().get_image()
+              if viewport_image == null or viewport_image.is_empty():
+                  push_error("Main viewport returned an empty image")
+                  quit(3)
+                  return
+
+              var workspace := OS.get_environment("GITHUB_WORKSPACE")
+              if workspace.is_empty():
+                  workspace = "."
+              var output_path := workspace.path_join("release").path_join("DarkStream_preview.png")
+              var save_error := viewport_image.save_png(output_path)
+              if save_error != OK:
+                  push_error("Cannot save preview PNG: %s" % save_error)
+                  quit(4)
+                  return
+
+              print("Saved actual game viewport: %s (%dx%d)" % [
+                  output_path,
+                  viewport_image.get_width(),
+                  viewport_image.get_height()
+              ])
+              quit(0)
+          GD
+          xvfb-run -a -s "-screen 0 1280x720x24" bash -lc '
+            set -euo pipefail
+            export LIBGL_ALWAYS_SOFTWARE=1
+            godot --path DarkStream_Reborn --rendering-method gl_compatibility --resolution 1280x720 --script res://tools/capture_preview.gd
+          '
+          test -s release/DarkStream_preview.png
+          identify -format "Screenshot: %wx%h, %[colorspace], %[mean] mean\n" release/DarkStream_preview.png
+          COLORS=$(identify -format "%k" release/DarkStream_preview.png)
+          SIZE=$(stat -c%s release/DarkStream_preview.png)
+          if [ "$COLORS" -lt 4 ] || [ "$SIZE" -lt 2048 ]; then
+            echo "Screenshot is blank or too small; omitting it."
+            rm -f release/DarkStream_preview.png
+          fi
 
       - name: Package downloads
         run: |
-          mkdir -p release
-          cp DarkStream_Reborn/build/DarkStream_Reborn.exe release/
           cd release
           zip -9 DarkStream_Reborn_Windows.zip DarkStream_Reborn.exe
           cd ..
           zip -qr release/DarkStream_Reborn_Source.zip DarkStream_Reborn
 
-      - name: Upload downloadable artifact
+      - name: Upload downloadable artifacts
         uses: actions/upload-artifact@v4
         with:
           name: DarkStream_Reborn_Windows
           path: |
+            release/DarkStream_Reborn.exe
             release/DarkStream_Reborn_Windows.zip
             release/DarkStream_Reborn_Source.zip
-          if-no-files-found: error
+            release/DarkStream_preview.png
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Publish latest Windows release
@@ -78,13 +147,14 @@ jobs:
           name: DarkStream Reborn — Windows build #${{ github.run_number }}
           body: |
             Автоматическая Windows x86_64 сборка DarkStream Reborn.
-
-            Перед публикацией выполняются импорт проекта, headless smoke test и Windows export на Godot 4.3.
-            Это экспериментальная версия; перед использованием сохраните резервную копию.
+            В релиз входят отдельный EXE, ZIP с игрой, исходники и скриншот игрового кадра (если захват прошёл успешно).
+            Перед запуском сохраните резервную копию пользовательских данных.
           files: |
+            release/DarkStream_Reborn.exe
             release/DarkStream_Reborn_Windows.zip
             release/DarkStream_Reborn_Source.zip
+            release/DarkStream_preview.png
           draft: false
           prerelease: false
           make_latest: true
-          fail_on_unmatched_files: true
+          fail_on_unmatched_files: false
