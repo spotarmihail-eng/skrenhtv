@@ -1,0 +1,78 @@
+name: Build DarkStream Launcher (Windows)
+
+on:
+  push:
+    branches:
+      - main
+      - launcher-control-center
+    paths:
+      - 'launcher/**'
+      - '.github/workflows/build-launcher.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install build dependencies
+        run: python -m pip install --upgrade pip pyinstaller pillow
+
+      - name: Generate launcher icon
+        run: python launcher/create_icon.py
+
+      - name: Restore launcher source
+        run: python launcher/unpack_source.py
+
+      - name: Compile-check launcher
+        run: python -m py_compile launcher/darkstream_launcher.py
+
+      - name: Build Windows launcher EXE
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name DarkStreamLauncher --icon launcher/assets/darkstream.ico launcher/darkstream_launcher.py
+
+      - name: Package launcher
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          Copy-Item dist/DarkStreamLauncher.exe release/DarkStreamLauncher.exe
+          Copy-Item launcher/README_RU.md release/README_LAUNCHER_RU.md
+          Compress-Archive -Path release/DarkStreamLauncher.exe,release/README_LAUNCHER_RU.md -DestinationPath release/DarkStreamLauncher_Windows.zip -Force
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: DarkStreamLauncher-Windows
+          path: |
+            release/DarkStreamLauncher.exe
+            release/DarkStreamLauncher_Windows.zip
+            release/README_LAUNCHER_RU.md
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish launcher prerelease
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: launcher-v0.1.0-build-${{ github.run_number }}
+          name: DarkStream Launcher v0.1.0 — build ${{ github.run_number }}
+          body: |
+            Первый Windows-лаунчер DarkStream.
+            Запуск игры, профиль Twitch и ролей, настройки симуляции, реестр спецификаций, управление резервными копиями и безопасный сброс выбранной папки сохранений.
+            Важно: игровой EXE должен отдельно поддерживать экспортируемый JSON-профиль, чтобы значения применялись внутри игры.
+          files: |
+            release/DarkStreamLauncher.exe
+            release/DarkStreamLauncher_Windows.zip
+            release/README_LAUNCHER_RU.md
+          draft: false
+          prerelease: true
+          make_latest: false
