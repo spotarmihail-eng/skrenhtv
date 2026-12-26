@@ -54,6 +54,7 @@ jobs:
           base64 --decode game-update/DarkStream_Game_Update.patch.gz.b64 > /tmp/DarkStream_Game_Update.patch.gz
           gzip --test /tmp/DarkStream_Game_Update.patch.gz
           gzip -dc /tmp/DarkStream_Game_Update.patch.gz | patch --directory=DarkStream_Reborn --strip=1 --batch
+          python3 game-update/apply_game_fixups.py DarkStream_Reborn
           python3 DarkStream_Reborn/tools/validate_source.py
 
       - name: Import project and reject script errors
