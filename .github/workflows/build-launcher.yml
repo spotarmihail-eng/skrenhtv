@@ -34,6 +34,11 @@ jobs:
       - name: Restore launcher source
         run: python launcher/unpack_source.py
 
+      - name: Apply launcher design and auto-update patch
+        run: |
+          python launcher/unpack_launcher_patch.py
+          python launcher/patch_launcher.py launcher/darkstream_launcher.py
+
       - name: Compile-check launcher
         run: python -m py_compile launcher/darkstream_launcher.py
 
@@ -64,12 +69,12 @@ jobs:
       - name: Publish launcher prerelease
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: launcher-v0.1.0-build-${{ github.run_number }}
-          name: DarkStream Launcher v0.1.0 — build ${{ github.run_number }}
+          tag_name: launcher-v0.2.0-build-${{ github.run_number }}
+          name: DarkStream Launcher v0.2.0 — build ${{ github.run_number }}
           body: |
-            Первый Windows-лаунчер DarkStream.
-            Запуск игры, профиль Twitch и ролей, настройки симуляции, реестр спецификаций, управление резервными копиями и безопасный сброс выбранной папки сохранений.
-            Важно: игровой EXE должен отдельно поддерживать экспортируемый JSON-профиль, чтобы значения применялись внутри игры.
+            DarkStream Launcher v0.2.0.
+            Премиальный экран запуска и автообновление DarkStream: проверка версии, загрузка с прогрессом, SHA-256, проверка ZIP и безопасная замена файлов игры.
+            Сохранения остаются вне каталога установки игры. После обновления лаунчер показывает «Игра готова» и ждёт нажатия «Играть».
           files: |
             release/DarkStreamLauncher.exe
             release/DarkStreamLauncher_Windows.zip
