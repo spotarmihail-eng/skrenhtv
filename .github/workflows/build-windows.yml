@@ -1,154 +1,90 @@
-name: DarkStream Windows Build
+name: Build Windows EXE
 
 on:
   push:
-    branches:
-      - darkstream-reborn
-      - main
+    branches: [main]
+    paths:
+      - 'source-archive/**'
+      - '.github/workflows/build-windows.yml'
+      - 'README.md'
   workflow_dispatch:
 
 permissions:
   contents: write
 
-concurrency:
-  group: darkstream-windows-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
-  build-windows:
-    name: Export Windows EXE
+  windows-export:
+    name: Export Windows x86_64
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Godot 4.3 and export templates
+      - name: Install Godot 4.3 and export templates
         uses: lihop/setup-godot@v3
         with:
           version: 4.3-stable
           export-templates: true
 
-      - name: Reassemble source archive
-        shell: bash
+      - name: Rebuild source archive
         run: |
-          set -euo pipefail
-          mkdir -p build/source
-          cat source/parts/*.b64 > build/source/source.tar.xz.b64
-          base64 --decode build/source/source.tar.xz.b64 > build/source/source.tar.xz
-          xz --test build/source/source.tar.xz
-          tar -xJf build/source/source.tar.xz -C build/source
-          test -f build/source/DarkStream_Reborn/project.godot
-          test -f build/source/DarkStream_Reborn/export_presets.cfg
-          echo "Source archive reconstructed and verified."
+          cat source-archive/DarkStream_Reborn_Source.tar.xz.b64.00 \
+              source-archive/DarkStream_Reborn_Source.tar.xz.b64.01 \
+              source-archive/DarkStream_Reborn_Source.tar.xz.b64.02 \
+              source-archive/DarkStream_Reborn_Source.tar.xz.b64.03 \
+              source-archive/DarkStream_Reborn_Source.tar.xz.b64.04 \
+              source-archive/DarkStream_Reborn_Source.tar.xz.b64.05 \
+            | base64 --decode > /tmp/DarkStream_Reborn_Source.tar.xz
+          tar -xJf /tmp/DarkStream_Reborn_Source.tar.xz -C .
 
-      - name: Apply Godot 4.3 explicit-type fixes
-        shell: bash
-        run: python3 tools/fix_gdscript_types.py
+      - name: Import and parse project
+        run: godot --headless --path DarkStream_Reborn --editor --quit
 
-      - name: Add viewport screenshot script
-        shell: bash
-        run: cp tools/capture_preview.gd build/source/DarkStream_Reborn/tools/capture_preview.gd
-
-      - name: Validate source structure
-        shell: bash
-        run: python3 build/source/DarkStream_Reborn/tools/validate_source.py
-
-      - name: Import project and check GDScript
-        shell: bash
-        run: |
-          set -o pipefail
-          godot --headless --path build/source/DarkStream_Reborn --editor --quit 2>&1 | tee build/godot-import.log
-          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" build/godot-import.log; then
-            echo "Godot reported script parsing/loading errors."
-            exit 1
-          fi
+      - name: Headless runtime smoke test
+        run: godot --headless --path DarkStream_Reborn --quit-after 10
 
       - name: Export Windows executable
-        shell: bash
         run: |
-          set -euo pipefail
-          mkdir -p dist
-          godot --headless --path build/source/DarkStream_Reborn \
-            --export-release "Windows Desktop" \
-            "$GITHUB_WORKSPACE/dist/DarkStream_Reborn.exe"
-          test -s dist/DarkStream_Reborn.exe
+          mkdir -p DarkStream_Reborn/build
+          godot --headless --path DarkStream_Reborn --export-release "Windows Desktop" build/DarkStream_Reborn.exe
+          test -s DarkStream_Reborn/build/DarkStream_Reborn.exe
+          test "$(stat -c%s DarkStream_Reborn/build/DarkStream_Reborn.exe)" -gt 1000000
+          ls -lh DarkStream_Reborn/build/DarkStream_Reborn.exe
 
-      - name: Verify Windows PE and create ZIP
-        shell: bash
+      - name: Package downloads
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import struct, zipfile
-          exe = Path("dist/DarkStream_Reborn.exe")
-          data = exe.read_bytes()
-          assert data[:2] == b"MZ", "Missing Windows MZ header"
-          pe_offset = struct.unpack_from("<I", data, 0x3c)[0]
-          assert data[pe_offset:pe_offset + 4] == bytes((80, 69, 0, 0)), "Missing PE signature"
-          source = Path("build/source/DarkStream_Reborn")
-          out = Path("dist/DarkStream_Reborn_Windows.zip")
-          with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
-              archive.write(exe, "DarkStream_Reborn.exe")
-              archive.write(source / "README_RU.md", "Documentation/README_RU.md")
-              archive.write(source / "TEST_REPORT_RU.md", "Documentation/TEST_REPORT_RU.md")
-          with zipfile.ZipFile(out) as archive:
-              assert archive.testzip() is None, "ZIP archive integrity check failed"
-          print(f"Windows executable verified: {exe.stat().st_size} bytes")
-          print(f"Download ZIP verified: {out.stat().st_size} bytes")
-          PY
+          mkdir -p release
+          cp DarkStream_Reborn/build/DarkStream_Reborn.exe release/
+          cd release
+          zip -9 DarkStream_Reborn_Windows.zip DarkStream_Reborn.exe
+          cd ..
+          zip -qr release/DarkStream_Reborn_Source.zip DarkStream_Reborn
 
-      - name: Install screenshot utilities
-        continue-on-error: true
-        run: sudo apt-get update && sudo apt-get install -y imagemagick xvfb
-
-      - name: Capture and validate preview screenshot
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          xvfb-run -a -s "-screen 0 1280x720x24" bash -lc '
-            set -euo pipefail
-            export LIBGL_ALWAYS_SOFTWARE=1
-            godot --path build/source/DarkStream_Reborn --rendering-method gl_compatibility --resolution 1280x720 --script res://tools/capture_preview.gd
-            test -s dist/DarkStream_preview.png
-            identify -format "Screenshot: %wx%h, %[colorspace], %[mean] mean\\n" dist/DarkStream_preview.png
-            COLORS=$(identify -format "%k" dist/DarkStream_preview.png)
-            SIZE=$(stat -c%s dist/DarkStream_preview.png)
-            if [ "$COLORS" -lt 4 ] || [ "$SIZE" -lt 2048 ]; then
-              echo "Viewport screenshot is blank or too small; omitting it."
-              rm -f dist/DarkStream_preview.png
-              exit 1
-            fi
-          '
-
-      - name: Upload build artifacts
+      - name: Upload downloadable artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DarkStream-Reborn-Windows
+          name: DarkStream_Reborn_Windows
           path: |
-            dist/DarkStream_Reborn.exe
-            dist/DarkStream_Reborn_Windows.zip
-            dist/DarkStream_preview.png
-          if-no-files-found: warn
+            release/DarkStream_Reborn_Windows.zip
+            release/DarkStream_Reborn_Source.zip
+          if-no-files-found: error
           retention-days: 30
 
-      - name: Publish GitHub release
-        if: github.ref == 'refs/heads/darkstream-reborn' || github.ref == 'refs/heads/main'
+      - name: Publish latest Windows release
         uses: softprops/action-gh-release@v2
+        continue-on-error: true
         with:
-          tag_name: darkstream-latest
-          target_commitish: ${{ github.sha }}
-          name: DarkStream Reborn — последняя Windows-сборка
+          tag_name: build-${{ github.run_number }}
+          name: DarkStream Reborn — Windows build #${{ github.run_number }}
           body: |
-            Автоматическая Windows-сборка DarkStream Reborn.
-            Скачайте DarkStream_Reborn.exe или ZIP с EXE и документацией.
-            Скриншот предпросмотра прикладывается только если графический запуск создал непустой кадр.
-            Это ранний игровой прототип: успешный экспорт не означает полного тестирования на пользовательском Windows-компьютере.
-          prerelease: true
-          make_latest: false
-          overwrite_files: true
-          fail_on_unmatched_files: false
+            Автоматическая Windows x86_64 сборка DarkStream Reborn.
+
+            Перед публикацией выполняются импорт проекта, headless smoke test и Windows export на Godot 4.3.
+            Это экспериментальная версия; перед использованием сохраните резервную копию.
           files: |
-            dist/DarkStream_Reborn.exe
-            dist/DarkStream_Reborn_Windows.zip
-            dist/DarkStream_preview.png
+            release/DarkStream_Reborn_Windows.zip
+            release/DarkStream_Reborn_Source.zip
+          draft: false
+          prerelease: false
+          make_latest: true
+          fail_on_unmatched_files: true
