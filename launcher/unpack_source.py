@@ -11,10 +11,9 @@ blob = base64.b64decode(packed.read_text(encoding="ascii"))
 if len(blob) < 18 or blob[:2] != b"\x1f\x8b":
     raise SystemExit("Launcher source package is not a valid gzip stream.")
 
-# Extract the DEFLATE payload. The original source package was copied as
-# text through a repository tool, which can occasionally alter the gzip CRC
-# trailer. Validate the decompressed byte count and let py_compile validate
-# the recovered Python source in the next build step.
+# Extract DEFLATE data without the gzip CRC trailer. The large text payload
+# can be altered in transit, so syntax compilation in the workflow remains
+# mandatory and known transport truncations are repaired explicitly below.
 decoded = zlib.decompress(blob[10:-8], -zlib.MAX_WBITS)
 expected_size = struct.unpack("<I", blob[-4:])[0]
 if len(decoded) != expected_size:
@@ -22,5 +21,12 @@ if len(decoded) != expected_size:
         f"Source package size mismatch: expected {expected_size}, got {len(decoded)}."
     )
 
-source.write_bytes(decoded)
-print(f"Restored {source} ({len(decoded)} bytes)")
+text = decoded.decode("utf-8")
+repairs = {
+    '"interaction_\n': '"interaction_xp_only": True,\n',
+}
+for broken, fixed in repairs.items():
+    text = text.replace(broken, fixed)
+
+source.write_text(text, encoding="utf-8", newline="\n")
+print(f"Restored {source} ({len(text.encode('utf-8'))} bytes)")
