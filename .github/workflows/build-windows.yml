@@ -45,6 +45,10 @@ jobs:
         shell: bash
         run: python3 tools/fix_gdscript_types.py
 
+      - name: Add viewport screenshot script
+        shell: bash
+        run: cp tools/capture_preview.gd build/source/DarkStream_Reborn/tools/capture_preview.gd
+
       - name: Validate source structure
         shell: bash
         run: python3 build/source/DarkStream_Reborn/tools/validate_source.py
@@ -94,7 +98,7 @@ jobs:
 
       - name: Install screenshot utilities
         continue-on-error: true
-        run: sudo apt-get update && sudo apt-get install -y imagemagick xvfb xdotool
+        run: sudo apt-get update && sudo apt-get install -y imagemagick xvfb
 
       - name: Capture and validate preview screenshot
         continue-on-error: true
@@ -105,27 +109,13 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" bash -lc '
             set -euo pipefail
             export LIBGL_ALWAYS_SOFTWARE=1
-            godot --path build/source/DarkStream_Reborn --rendering-method gl_compatibility --resolution 1280x720 --windowed &
-            GAME_PID=$!
-            cleanup() { kill "$GAME_PID" 2>/dev/null || true; wait "$GAME_PID" 2>/dev/null || true; }
-            trap cleanup EXIT
-            sleep 12
-            WINDOW_ID=$(xdotool search --onlyvisible --name "DarkStream Reborn" 2>/dev/null | tail -n 1 || true)
-            if [ -z "$WINDOW_ID" ]; then
-              echo "Game window not found. Visible X11 windows:"
-              xdotool search --onlyvisible --name "." 2>/dev/null | while read -r wid; do
-                xdotool getwindowname "$wid" 2>/dev/null || true
-              done
-              xwininfo -root -tree || true
-              exit 1
-            fi
-            echo "Capturing game window ID: $WINDOW_ID ($(xdotool getwindowname "$WINDOW_ID"))"
-            import -display "$DISPLAY" -window "$WINDOW_ID" dist/DarkStream_preview.png
-            identify -format "Screenshot: %wx%h, %[colorspace], %[mean] mean\n" dist/DarkStream_preview.png
+            godot --path build/source/DarkStream_Reborn --rendering-method gl_compatibility --resolution 1280x720 --script res://tools/capture_preview.gd
+            test -s dist/DarkStream_preview.png
+            identify -format "Screenshot: %wx%h, %[colorspace], %[mean] mean\\n" dist/DarkStream_preview.png
             COLORS=$(identify -format "%k" dist/DarkStream_preview.png)
             SIZE=$(stat -c%s dist/DarkStream_preview.png)
             if [ "$COLORS" -lt 4 ] || [ "$SIZE" -lt 2048 ]; then
-              echo "Captured frame is blank or too small; omitting screenshot."
+              echo "Viewport screenshot is blank or too small; omitting it."
               rm -f dist/DarkStream_preview.png
               exit 1
             fi
